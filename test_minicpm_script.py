@@ -1,30 +1,27 @@
-from optimum.intel.openvino import OVModelForVisualCausalLM
-from transformers import AutoProcessor
-from PIL import Image
-import requests
+import os
 
-
-model_id = "Alag2005/tiny-minicpm-o2_6-test"
+import torch
+from transformers import AutoConfig, AutoModelForCausalLM
 
 
 def main() -> None:
-    processor = AutoProcessor.from_pretrained(model_id, trust_remote_code=True)
+    model_id = os.environ.get("MODEL_ID", "Alag2005/tiny-minicpm-o2_6-test")
 
-    prompt = "<|im_start|>user\n(<image>./</image>)\nWhat is in the image?<|im_end|>\n<|im_start|>assistant\n"
+    print(f"Loading config and model from: {model_id}")
+    config = AutoConfig.from_pretrained(model_id, trust_remote_code=True)
+    model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True)
 
-    image_url = (
-        "https://github.com/openvinotoolkit/openvino_notebooks/assets/29454499/"
-        "d5fbbd1a-d484-415c-88cb-9986625b7b11"
-    )
-    image = Image.open(requests.get(image_url, stream=True).raw).convert("RGB")
+    vocab_size = config.vocab_size
+    seq_len = 8
 
-    model = OVModelForVisualCausalLM.from_pretrained(model_id, trust_remote_code=True)
+    input_ids = torch.randint(0, vocab_size, (1, seq_len))
+    attention_mask = torch.ones_like(input_ids)
 
-    inputs = processor([prompt], [image], return_tensors="pt")
+    with torch.no_grad():
+        outputs = model(input_ids=input_ids, attention_mask=attention_mask)
 
-    result = model.generate(**inputs, max_new_tokens=20)
-
-    print(processor.tokenizer.batch_decode(result[:, inputs["input_ids"].shape[1] :]))
+    print("Forward pass OK.")
+    print("Logits shape:", tuple(outputs.logits.shape))
 
 
 if __name__ == "__main__":
